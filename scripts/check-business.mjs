@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {DAY,createDemo,eligible,recipients,simulateCampaign,reviewFollowups,personalize,smsInfo,groupFor} from '../web/model.mjs';
+const now=Date.parse('2026-11-30T12:00:00Z'),ago=d=>new Date(now-d*DAY).toISOString();
+const base={id:'a',phone:'+1 (555) 0100',name:'Test Name',pet:'{name} <img>',lastBooking:ago(30)};
+let state={clients:[{...base},{...base,id:'b',phone:'15550100',lastContact:ago(3),stage:'waiting'}],history:[]};
+assert.equal(eligible(state.clients,state.clients[0],now),false);assert.equal(simulateCampaign(state,['a'],'Hi',now),0);
+state.clients[1].lastContact=null;state.clients[1].optOut=true;assert.equal(eligible(state.clients,state.clients[0],now),false);
+state.clients[1].optOut=false;state.clients[1].nextBooking=ago(-2);assert.equal(eligible(state.clients,state.clients[0],now),false);
+state.clients[1].nextBooking=null;assert.equal(recipients(state.clients,['a','b'],now).length,1);
+assert.equal(simulateCampaign(state,['a','b'],'Hi {name} {pet}',now),1);assert.equal(state.history[0].messages[0].text,'Hi Test {name} <img>');
+assert.equal(simulateCampaign(state,['a'],'Hi',now+6*DAY),0);assert.equal(reviewFollowups(state.clients,now+7*DAY).critical,2);assert.equal(groupFor(state.clients[0],now+7*DAY),'critical');
+state.clients[1].lastBooking=new Date(now+8*DAY).toISOString();state.clients.forEach(c=>c.stage='waiting');assert.equal(reviewFollowups(state.clients,now+9*DAY).returned,2);
+assert.equal(personalize('{name}/{nome}/{pet}',base),'Test/Test/{name} <img>');
+assert.deepEqual(smsInfo('a'.repeat(160)),{units:160,encoding:'GSM-7',limit:160,segments:1});assert.equal(smsInfo('a'.repeat(161)).segments,2);assert.equal(smsInfo('{}').units,4);assert.equal(smsInfo('😀').units,2);assert.equal(smsInfo('你'.repeat(71)).segments,2);
+const demo=createDemo(now);assert.equal(demo.clients.filter(c=>groupFor(c,now)==='14').length,3);assert.ok(demo.clients.every(c=>c.phone.startsWith('demo-phone-')));
+console.log('OK: shared-phone opt-out/bookings/cooldown, deduplication, immutable token replacement, GSM-7/Unicode accounting, demo metrics.');
